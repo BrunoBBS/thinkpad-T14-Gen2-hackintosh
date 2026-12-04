@@ -66,7 +66,7 @@ enough bandwidth for 4K at 60 Hz. The patch allows HBR3 with the same signal tab
 
 - Patch: [extras/whateverxe-hbr3/](extras/whateverxe-hbr3/)
 - Fork with the change: [BrunoBBS/WhateverXe, branch `tgl-typec-hbr3`](https://github.com/BrunoBBS/WhateverXe/tree/tgl-typec-hbr3)
-- Upstream issue: ISSUE_LINK
+- Upstream issue: [b00t0x/WhateverXe#289](https://github.com/b00t0x/WhateverXe/issues/289)
 
 The `WhateverXe.kext` in this EFI is already the patched 0.8.7 build. Details in
 [docs/TWEAKS.md](docs/TWEAKS.md#5-external-display-4k-120-hz-over-usb-c-hbr3-patch).

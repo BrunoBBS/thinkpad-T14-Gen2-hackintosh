@@ -129,7 +129,7 @@ driver fell back to HBR2 (17.3 Gbit/s), which caps 4K at 60 Hz.
 WhateverXe's own Alder Lake code already does it too.
 - Patch: [`extras/whateverxe-hbr3/`](../extras/whateverxe-hbr3/)
 - Fork branch: [BrunoBBS/WhateverXe `tgl-typec-hbr3`](https://github.com/BrunoBBS/WhateverXe/tree/tgl-typec-hbr3)
-- Upstream issue: see the README.
+- Upstream issue: [b00t0x/WhateverXe#289](https://github.com/b00t0x/WhateverXe/issues/289)
 
 The `WhateverXe.kext` in this EFI is that patched build (RELEASE, built from the 0.8.7 tag). If you update WhateverXe
 before the fix is merged, you're back to 4K60 until you reapply the patch.
