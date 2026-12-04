@@ -1,0 +1,97 @@
+From 809279cdd90a8171f28e695ec79b08264b803433 Mon Sep 17 00:00:00 2001
+From: Bruno Scholl <19673632+BrunoBBS@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 10:33:43 -0300
+Subject: [PATCH] TGL Type-C: allow HBR3 (8.1 Gbps) link training
+
+The Tiger Lake Type-C (Dekel PHY) paths only accepted link rates 6/10/20
+(RBR/HBR/HBR2). At rate 30 (HBR3) TGLDPAltSignal::program() returned false,
+so the drive levels were never written and link training failed with no
+clock recovery on any lane (DPCD 0x202-0x203 = 0). The donor then fell back
+to HBR2 x4, which caps an external DP-alt display at 4K60.
+
+Accept rate 30 in the three guards:
+- TGLDPAltSignal::program (DP-alt mode, kern_tgl_port_map.hpp)
+- wrapTGLSignalLevels legacy TC branch (mode 4)
+- the DDI_BUF_CTL lane-stagger fix (81 symbols = 100 ns at 810 MHz,
+  as Linux DIV_ROUND_UP(port_clock, 10000))
+
+HBR3 uses the same drive table as HBR2, as Linux does
+(tgl_dkl_phy_trans_dp_hbr2 for port_clock > 270000) and as the Display13
+path here already does (kern_display13_tc_dp.hpp). The DKL PLL A-divider
+stays 5 at 8.1 GHz, matching Linux icl_mg_pll_find_divisors (div1=2,
+div2=1), so tglDekelAccess needs no change.
+
+Tested on a ThinkPad T14 Gen 2 (i7-1185G7, 9A49), Sequoia 15.8.3, monitor
+on USB-C DP alt mode: training at rate 0x1e x4 succeeds and macOS offers
+and runs 3840x2160 @ 120 Hz. tools/test.py: 228 passed, 0 failed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ WhateverXe/kern_tgl_port_map.hpp | 2 +-
+ WhateverXe/kern_xe.cpp           | 6 +++---
+ tests/tgl_port_map_fixture.cpp   | 5 +++--
+ 3 files changed, 7 insertions(+), 6 deletions(-)
+
+diff --git a/WhateverXe/kern_tgl_port_map.hpp b/WhateverXe/kern_tgl_port_map.hpp
+index e05624d..4ca4777 100644
+--- a/WhateverXe/kern_tgl_port_map.hpp
++++ b/WhateverXe/kern_tgl_port_map.hpp
+@@ -66,7 +66,7 @@ struct TGLDPAltSignal {
+  static bool program(uint32_t mask,uint32_t lanes,uint32_t rate,
+                      uint32_t swing,uint32_t emphasis,Access access) {
+   if(!mask || mask>15 || (lanes!=1 && lanes!=2 && lanes!=4) ||
+-     (rate!=6 && rate!=10 && rate!=20) || swing>3 || emphasis>3 || swing+emphasis>3)return false;
++     (rate!=6 && rate!=10 && rate!=20 && rate!=30) || swing>3 || emphasis>3 || swing+emphasis>3)return false;
+   unsigned count=0;for(unsigned bit=0;bit<4;++bit)count+=(mask>>bit)&1;
+   if(count<lanes)return false;
+   static const uint32_t table[10][3] {
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index f3988c2..f50080c 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -21451,7 +21451,7 @@ uint32_t XE::wrapTGLSignalLevels(void *port, uint32_t swing, uint32_t emphasis,
+ 	const bool target = callbackXE->tglDekelReady && !overrideConfig && config &&
+ 		callbackXE->tglLegacyTCEligible(config[0]) && config[3] == 1 &&
+ 		*reinterpret_cast<uint32_t *>(bytes + 0x550) == 4 &&
+-		(rate == 6 || rate == 10 || rate == 20) &&
++		(rate == 6 || rate == 10 || rate == 20 || rate == 30) &&
+ 		swing <= 3 && emphasis <= 3 && swing + emphasis <= 3;
+ 	if (!target)
+ 		return FunctionCast(wrapTGLSignalLevels, callbackXE->orgTGLSignalLevels)(port, swing, emphasis, overrideConfig);
+@@ -21657,8 +21657,8 @@ void XE::wrapTGLPortWriteReg(void *port, uint32_t reg, uint32_t value) {
+ 			*reinterpret_cast<uint32_t *>(bytes + 0x550) == 4 &&
+ 			*reinterpret_cast<uint32_t *>(bytes + 0x590) == reg) {
+ 			const auto rate = *reinterpret_cast<uint32_t *>(bytes + 0x128);
+-			// Guard to the three sink-supported 8b/10b rates observed on MI646.
+-			if (rate == 6 || rate == 10 || rate == 20) {
++			// Guard to the 8b/10b rates (RBR, HBR, HBR2 observed on MI646; HBR3 = 81 symbols, Linux DIV_ROUND_UP(port_clock, 10000)).
++			if (rate == 6 || rate == 10 || rate == 20 || rate == 30) {
+ 				const uint32_t symbols = (rate * 27 + 9) / 10;
+ 				static uint32_t count {};
+ 				record[0] = __sync_add_and_fetch(&count, 1);
+diff --git a/tests/tgl_port_map_fixture.cpp b/tests/tgl_port_map_fixture.cpp
+index a715474..754415e 100644
+--- a/tests/tgl_port_map_fixture.cpp
++++ b/tests/tgl_port_map_fixture.cpp
+@@ -53,7 +53,7 @@ struct PortFixture {
+ };
+ int main() {
+  for(uint32_t mask=0;mask<17;++mask)for(uint32_t lanes:{1U,2U,4U})
+- for(uint32_t rate:{6U,10U,20U})for(unsigned swing=0;swing<4;++swing)for(unsigned pre=0;pre<4;++pre) {
++ for(uint32_t rate:{6U,10U,20U,30U})for(unsigned swing=0;swing<4;++swing)for(unsigned pre=0;pre<4;++pre) {
+   uint32_t regs[6],touched=0;for(auto &v:regs)v=0xA5CFFFFF;
+   auto access=[&](uint32_t index,bool write,uint32_t &value) {
+    assert(index>=0x42 && index<=0x47);unsigned i=index-0x42;
+@@ -80,7 +80,8 @@ int main() {
+  unsigned calls=0;
+  auto fail=[&](uint32_t,bool,uint32_t &){++calls;return false;};
+  assert(!TGLDPAltSignal::program(12,2,10,0,0,fail) && calls==1);
+- assert(!TGLDPAltSignal::program(12,2,30,0,0,fail) && calls==1);
++ assert(!TGLDPAltSignal::program(12,2,30,0,0,fail) && calls==2); // HBR3 accepted (same table as HBR2, as in Linux)
++ assert(!TGLDPAltSignal::program(12,2,40,0,0,fail) && calls==2);
+  auto mismatch=[](uint32_t,bool write,uint32_t &v){if(!write)v=0;return true;};
+  assert(!TGLDPAltSignal::program(12,2,10,0,0,mismatch));
+  for(uint32_t ddi=0;ddi<10;++ddi)for(uint32_t lanes=0;lanes<6;++lanes) {
+-- 
+2.56.1
+
