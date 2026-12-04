@@ -1212,7 +1212,7 @@
 			<key>7C436110-AB2A-4BBB-A880-FE41995C9F82</key>
 			<dict>
 				<key>boot-args</key>
-				<string>keepsyms=1 debug=0x100 -allow3d -disablegfxfirmware -igfxdvmt -wex-tgl-edp-keep rtcfx_exclude=80-AB -hbfxbeta -nodisplaysleepDC6 -noDC9 dc6config=0 -sstdmiclayout=1 hbfx-ahbm=129</string>
+				<string>keepsyms=1 debug=0x100 -allow3d -disablegfxfirmware -igfxdvmt -wex-tgl-edp-keep rtcfx_exclude=80-AB -hbfxbeta -nodisplaysleepDC6 -noDC9 dc6config=0 -sstdmiclayout=1 hbfx-ahbm=1</string>
 				<key>csr-active-config</key>
 				<data>
 				AwgAAA==

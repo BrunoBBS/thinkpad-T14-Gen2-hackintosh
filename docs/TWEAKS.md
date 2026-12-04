@@ -187,7 +187,7 @@ Hibernation works, including **sleep → hibernate after 1 hour**. Getting it to
 | `UEFI > ReservedMemory`: `0x8B000`, 4096 bytes, Type **Reserved** | The firmware's S4 wake code uses this page. Type `RuntimeCode` hangs normal boot on this T14. |
 | `Booter > Quirks > DiscardHibernateMap = true` | OpenCore drops the memory-map handoff on wake. |
 | **`Booter > Patch`**: boot.efi `4183bea800000000746e` → `4183bea8000000006690` (Identifier `Apple`) | See below. |
-| boot-arg `hbfx-ahbm=129` | Enables sleep → hibernate (see the "1 hour" part below). |
+| boot-arg `hbfx-ahbm=1` | Enables sleep → hibernate (see the "1 hour" part below). |
 
 **The boot.efi patch (the key fix).** On wake, boot.efi computes where the EFI system table sits inside the runtime area.
 If that offset is **0**, it gives up (`H:FAIL`, error `0x72`) and loops forever: a frozen screen with green and purple
@@ -204,8 +204,11 @@ sudo pmset -a hibernatemode 3 standby 1 standbydelaylow 3600 standbydelayhigh 36
 ```
 - `hibernatemode 3`: normal S3 sleep, with the image written at sleep entry as a safety copy.
 - **Sleep → hibernate after 1 h:** the platform's sleep policy silently drops standby on this machine.
-  HibernationFixup's `hbfx-ahbm=129` takes over: 1 = enable auto-hibernation, 128 = no activity tickle on dark wake.
+  HibernationFixup's `hbfx-ahbm=1` (enable auto-hibernation) takes over.
   It sets an RTC wake at `standbydelay`, and on that wake it goes to hibernation.
+  - **Don't add flag 128** (`DisableStimulusDarkWakeActivityTickle`). It stops keyboard and trackpad input from turning a
+    dark wake into a full wake. Idle sleep starts with a dark wake (display forced off) that can linger, so with 128 the
+    laptop could stay awake with the screen off and ignore every key until power was connected.
 - `hibernatemode 25` hibernates on every sleep, if you prefer that.
 
 Side effects:
