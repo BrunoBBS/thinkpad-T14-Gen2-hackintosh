@@ -233,8 +233,15 @@ Side effects:
   (`python3 tools/build.py --target sequoia`). `MinKernel 24.2.0`, `MaxKernel 24.99.99`.
   - `itlwm.kext` and `AirportItlwm_Sonoma.kext` entries are left disabled in the config, for other macOS versions.
   - AirDrop/Handoff need `BTLEAdvFixup.kext` + `-btleadv`; this is **not set up**.
-- **Bluetooth:** `IntelBluetoothFirmware` + `BlueToolFixup`. `IntelBTPatcher` 2.5.0 is limited to Sonoma and older,
-  because it panics on Sequoia.
+- **Bluetooth:** `IntelBluetoothFirmware` + `BlueToolFixup`. Works on Sequoia: discovery, pairing, and A2DP audio with
+  AAC and absolute volume.
+  - `IntelBTPatcher` 2.5.0 is limited to Sonoma and older (`MaxKernel 23.99.99`), because that release panics on
+    Sequoia (`IOGMD: not wired`, IntelBluetoothFirmware issue #486). Upstream fixed it in source (commit 50e971c), but
+    never released it. It isn't needed here.
+  - Clone AirPods report Apple's vendor and product IDs. So macOS sends audio at full level and relies on the
+    earbuds' absolute volume, which the clone firmware ignores after the first command, and volume stays at full.
+    That happens on a real Mac too. Use a software volume app (Background Music, eqMac, SoundSource) or each app's
+    own volume control.
 - **Ethernet:** `IntelMausi` (I219).
 
 ## 12. Keyboard (Brazilian ABNT2) and Caps Lock

@@ -27,6 +27,8 @@ Hackintosh for the Lenovo ThinkPad T14 Gen 2 (Intel, i7-1185G7, Iris Xe) with Op
 - **Internal microphone** (digital mics on the Intel Smart Sound DSP, with [IntelSSTDMIC](https://github.com/qqaoshi888/IntelSSTDMIC))
 - Headset microphone on the combo jack (shows up as "Line In")
 - **Native Wi-Fi** (Intel AX201) with the normal macOS Wi-Fi menu, using [ForbiddenItlwm](https://github.com/retropineaple/ForbiddenItlwm)
+- Bluetooth (Intel AX201): pairing and audio, including AAC headphones with volume control.
+  Clone AirPods (they report Apple's IDs) play at full volume: they ignore macOS's volume commands, as on a real Mac.
 - Ethernet (Intel I219)
 - Webcam (detected by macOS)
 - Keyboard, including the Brazilian ABNT2 `/ ?` key remap
@@ -54,7 +56,6 @@ Hackintosh for the Lenovo ThinkPad T14 Gen 2 (Intel, i7-1185G7, Iris Xe) with Op
 - USB-C display reconnect can be unreliable (known WhateverXe limit)
 
 ## Not tested yet
-- Bluetooth on Sequoia (the driver loads)
 - AirDrop / Handoff (needs `BTLEAdvFixup` + `-btleadv` with ForbiddenItlwm, not set up)
 - iMessage / FaceTime
 - DRM streaming in Safari / Apple TV
