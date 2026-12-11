@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleGetInfoString</key>
-	<string>T14 Gen 2 Intel USB map, built from ACPI (SysReport) 2026-12-02</string>
+	<string>T14 Gen 2 Intel USB map, built from ACPI (SysReport) 2026-12-02; HS03 (Synaptics fingerprint reader 06CB:00BD, no macOS driver) dropped 2026-12-11</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.hackintosh.t14g2.USBMap</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -62,17 +62,6 @@
 						<key>port</key>
 						<data>
 						AgAAAA==
-						</data>
-					</dict>
-					<key>HS03</key>
-					<dict>
-						<key>Comment</key>
-						<string>internal</string>
-						<key>UsbConnector</key>
-						<integer>255</integer>
-						<key>port</key>
-						<data>
-						AwAAAA==
 						</data>
 					</dict>
 					<key>HS04</key>

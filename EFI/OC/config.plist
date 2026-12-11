@@ -48,6 +48,14 @@
 			</dict>
 			<dict>
 				<key>Comment</key>
+				<string>Thunderbolt DMA controllers (TDM0/TDM1) to D3hot, macOS only</string>
+				<key>Enabled</key>
+				<true/>
+				<key>Path</key>
+				<string>SSDT-TBTDMA-Off.aml</string>
+			</dict>
+			<dict>
+				<key>Comment</key>
 				<string>ThinkPad ABNT2: '/ ?' key sends Right Ctrl, remap e01d-&gt;73 (VoodooPS2)</string>
 				<key>Enabled</key>
 				<true/>
@@ -1228,7 +1236,7 @@
 			<key>7C436110-AB2A-4BBB-A880-FE41995C9F82</key>
 			<dict>
 				<key>boot-args</key>
-				<string>keepsyms=1 debug=0x100 -allow3d -disablegfxfirmware -igfxdvmt -wex-tgl-edp-keep rtcfx_exclude=80-AB -hbfxbeta -nodisplaysleepDC6 -noDC9 dc6config=0 -sstdmiclayout=1 hbfx-ahbm=5 -wex-no-imei -itlwmps -itlawdloff</string>
+				<string>keepsyms=1 debug=0x100 -allow3d -disablegfxfirmware -igfxdvmt -wex-tgl-edp-keep rtcfx_exclude=80-AB -hbfxbeta -nodisplaysleepDC6 -noDC9 dc6config=0 -sstdmiclayout=1 hbfx-ahbm=5 -itlwmps -itlawdloff</string>
 				<key>csr-active-config</key>
 				<data>
 				AwgAAA==

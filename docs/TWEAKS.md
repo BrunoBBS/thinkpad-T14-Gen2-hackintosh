@@ -106,10 +106,12 @@ What it needs:
 - `-igfxdvmt` + `DeviceProperties` on `Pci(0x2,0x0)`: `framebuffer-patch-enable = 01000000`,
   `framebuffer-stolenmem = 0000C003`. WhateverXe's fix for a BIOS that fixes DVMT at 60 MB. The T14 BIOS has no DVMT option.
 - `-wex-tgl-edp-keep`: keeps the internal panel's firmware-trained link. Without it the internal screen came up garbled.
-- `-wex-no-imei` (my addition, in the fork build below): keeps the Intel ME device's firmware name (`HECI`) instead of
-  renaming it to `IMEI`, so Apple's framebuffer doesn't attach `AppleIntelMEIDriver`. That driver once stalled an S3 wake
-  (`Failure during wake: HECI()`, then the laptop powered off); none in 24 wakes since. It only serves PAVP/HDCP
-  (hardware DRM, protected video on external displays), which this setup doesn't use. Remove the boot-arg to get it back.
+- `-wex-no-imei` (my addition, in the fork build below; **not used**): keeps the Intel ME device's firmware name (`HECI`)
+  instead of renaming it to `IMEI`, so `AppleIntelMEIDriver` doesn't attach. It was added after that driver once stalled
+  an S3 wake (`Failure during wake: HECI()`, then the laptop powered off). **Don't use it:** after the first sleep, Apple's
+  graphics driver waits forever for the ME to restore its DRM session (`IntelAccelerator::waitForDRMSessionRestore()`,
+  no timeout), so every hardware video decode or encode hangs. App Store and browsers playing video freeze. Without the
+  boot-arg, sleep and wake have been fine so far.
 - `SSDT-PNLF.aml`: backlight device at `\_SB.PC00.GFX0`, for brightness. Source in `ACPI-sources/`.
 - `WhateverGreen.kext` stays in the folder but **disabled**: it can't run together with WhateverXe. It's used only for
   installs and updates (section 16).
@@ -135,8 +137,8 @@ WhateverXe's own Alder Lake code already does it too.
 - Fork branch: [BrunoBBS/WhateverXe `tgl-typec-hbr3`](https://github.com/BrunoBBS/WhateverXe/tree/tgl-typec-hbr3)
 - Upstream issue: [b00t0x/WhateverXe#289](https://github.com/b00t0x/WhateverXe/issues/289)
 
-The `WhateverXe.kext` in this EFI is that patched build (RELEASE, built from the 0.8.7 tag), plus the `-wex-no-imei`
-boot-arg (section 4) from branch [`tgl-hbr3-no-imei-test`](https://github.com/BrunoBBS/WhateverXe/tree/tgl-hbr3-no-imei-test). If you update WhateverXe before the fix is merged,
+The `WhateverXe.kext` in this EFI is that patched build (RELEASE, built from the 0.8.7 tag). It also has the
+`-wex-no-imei` option (section 4, not used) from branch [`tgl-hbr3-no-imei-test`](https://github.com/BrunoBBS/WhateverXe/tree/tgl-hbr3-no-imei-test). If you update WhateverXe before the fix is merged,
 you're back to 4K60 until you reapply the patch.
 
 To check the link rate, run `ioreg -l -d1 -w0 | grep TGLTrainingPort5Last`. Byte `0x1e` in the request is HBR3,
@@ -160,13 +162,18 @@ The override matches this panel only (vendor `0xDAE`, product `0x140A`). For ano
 - **`SSDT-dGPU-Off.aml`:** calls Lenovo's own `\_SB.PC00.RP09.PEGP._OFF` at boot, under macOS only. Left on, the MX450
   wastes power and blocks deep package C-states. Idle package power went from about 4 W to about 1.3 W.
 - **`SSDT-WAK.aml` + ACPI patch `_WAK → ZWAK`:** the firmware's `_WAK` powers the dGPU back on after sleep. The new
-  `_WAK` runs the original, then calls `PEGP._OFF` again, and `\SDOF` (below) if it exists. The patch and the SSDT must
+  `_WAK` runs the original, then calls `PEGP._OFF` again, and `\SDOF` and `\TDOF` (below) if they exist. The patch and the SSDT must
   always be enabled together.
 - **`SSDT-SDCard-Off.aml`:** macOS has no driver for the Genesys GL9750 SD reader (`\_SB.PC00.RP08.PXSX`), so it would
   sit powered and unmanaged. Its root port has no ACPI power control, so the SSDT sets **Link Disable** on RP08 under
   macOS only, before macOS scans PCI. Windows and Linux never run it, and any reboot resets the bit, so the slot still
   works there. Together with a static wallpaper (the dynamic ones keep a video decoder busy), idle package power went
   from about 2 W to about 1.2 W.
+- **`SSDT-TBTDMA-Off.aml`:** macOS has no driver for Tiger Lake Thunderbolt, so the two Thunderbolt DMA controllers
+  (`\_SB.PC00.TDM0`/`TDM1`, `8086:9A1B`/`9A1D`) would stay in D0. The SSDT sets their PCI power state to D3hot under
+  macOS only, using Lenovo's own config-space fields (`PMST`), at boot and again after wake (`\TDOF`). USB-C keeps
+  working: USB 3 is on `TXHC` and DisplayPort Alt Mode goes through the display engine. The saving is small: with the
+  screen on, the display (no panel self-refresh under macOS, so no DC6) already keeps the package out of C9/C10.
 - **`SSDT-ECRW.aml`:** EC read/write helpers (`RE1B`/`RECB`/`WE1B`/`WECB`, from YogaSMC's sample, path
   `\_SB.PC00.LPCB.EC`). With them YogaSMC reports fan RPM and can set the fan level.
 - **Fan curve ([`extras/t14fan/`](../extras/t14fan/)):** Lenovo's EC runs the fan at about 3100 rpm even at 40 °C.
@@ -334,7 +341,11 @@ tables:
 | HS01 / SS01 | USB 3 Type-A | Left USB-A |
 | HS07 / SS02 | USB 3 Type-A | Right USB-A |
 | HS05, HS06 | Type-C | USB 2 lines of the two USB-C ports |
-| HS02–04, HS08–12 | Internal | Camera, fingerprint reader, Bluetooth (HS10), … |
+| HS02, HS04, HS08–12 | Internal | Camera (HS04), Bluetooth (HS10), … |
+
+HS03, the Synaptics fingerprint reader (`06CB:00BD`), is left out: macOS has no driver for it and its port has no
+ACPI power control, so dropping it from the map keeps it unconfigured and idle. macOS numbers the `locationID`s by
+map order, so the camera shows up as `@14300000`; the port name (HS04) is what counts.
 
 The USB-C ports' USB 3 lanes are on the Thunderbolt controller (`TXHC`, `8086:9A13`), which has only 5 ports and needs
 no map.
