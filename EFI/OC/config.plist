@@ -40,6 +40,14 @@
 			</dict>
 			<dict>
 				<key>Comment</key>
+				<string>Disable GL9750 SD card reader under macOS (RP08 Link Disable), Windows/Linux unaffected</string>
+				<key>Enabled</key>
+				<true/>
+				<key>Path</key>
+				<string>SSDT-SDCard-Off.aml</string>
+			</dict>
+			<dict>
+				<key>Comment</key>
 				<string>ThinkPad ABNT2: '/ ?' key sends Right Ctrl, remap e01d-&gt;73 (VoodooPS2)</string>
 				<key>Enabled</key>
 				<true/>
@@ -61,6 +69,14 @@
 				<true/>
 				<key>Path</key>
 				<string>SSDT-WAK.aml</string>
+			</dict>
+			<dict>
+				<key>Comment</key>
+				<string>EC read/write methods for YogaSMC (fan RPM + fan level control)</string>
+				<key>Enabled</key>
+				<true/>
+				<key>Path</key>
+				<string>SSDT-ECRW.aml</string>
 			</dict>
 		</array>
 		<key>Delete</key>
@@ -1099,7 +1115,7 @@
 			<key>TakeoffDelay</key>
 			<integer>0</integer>
 			<key>Timeout</key>
-			<integer>5</integer>
+			<integer>1</integer>
 		</dict>
 		<key>Debug</key>
 		<dict>
@@ -1212,7 +1228,7 @@
 			<key>7C436110-AB2A-4BBB-A880-FE41995C9F82</key>
 			<dict>
 				<key>boot-args</key>
-				<string>keepsyms=1 debug=0x100 -allow3d -disablegfxfirmware -igfxdvmt -wex-tgl-edp-keep rtcfx_exclude=80-AB -hbfxbeta -nodisplaysleepDC6 -noDC9 dc6config=0 -sstdmiclayout=1 hbfx-ahbm=1</string>
+				<string>keepsyms=1 debug=0x100 -allow3d -disablegfxfirmware -igfxdvmt -wex-tgl-edp-keep rtcfx_exclude=80-AB -hbfxbeta -nodisplaysleepDC6 -noDC9 dc6config=0 -sstdmiclayout=1 hbfx-ahbm=5 -wex-no-imei -itlwmps -itlawdloff</string>
 				<key>csr-active-config</key>
 				<data>
 				AwgAAA==

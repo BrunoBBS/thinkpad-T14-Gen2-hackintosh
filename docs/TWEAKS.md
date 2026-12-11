@@ -106,6 +106,10 @@ What it needs:
 - `-igfxdvmt` + `DeviceProperties` on `Pci(0x2,0x0)`: `framebuffer-patch-enable = 01000000`,
   `framebuffer-stolenmem = 0000C003`. WhateverXe's fix for a BIOS that fixes DVMT at 60 MB. The T14 BIOS has no DVMT option.
 - `-wex-tgl-edp-keep`: keeps the internal panel's firmware-trained link. Without it the internal screen came up garbled.
+- `-wex-no-imei` (my addition, in the fork build below): keeps the Intel ME device's firmware name (`HECI`) instead of
+  renaming it to `IMEI`, so Apple's framebuffer doesn't attach `AppleIntelMEIDriver`. That driver once stalled an S3 wake
+  (`Failure during wake: HECI()`, then the laptop powered off); none in 24 wakes since. It only serves PAVP/HDCP
+  (hardware DRM, protected video on external displays), which this setup doesn't use. Remove the boot-arg to get it back.
 - `SSDT-PNLF.aml`: backlight device at `\_SB.PC00.GFX0`, for brightness. Source in `ACPI-sources/`.
 - `WhateverGreen.kext` stays in the folder but **disabled**: it can't run together with WhateverXe. It's used only for
   installs and updates (section 16).
@@ -131,8 +135,9 @@ WhateverXe's own Alder Lake code already does it too.
 - Fork branch: [BrunoBBS/WhateverXe `tgl-typec-hbr3`](https://github.com/BrunoBBS/WhateverXe/tree/tgl-typec-hbr3)
 - Upstream issue: [b00t0x/WhateverXe#289](https://github.com/b00t0x/WhateverXe/issues/289)
 
-The `WhateverXe.kext` in this EFI is that patched build (RELEASE, built from the 0.8.7 tag). If you update WhateverXe
-before the fix is merged, you're back to 4K60 until you reapply the patch.
+The `WhateverXe.kext` in this EFI is that patched build (RELEASE, built from the 0.8.7 tag), plus the `-wex-no-imei`
+boot-arg (section 4) from branch [`tgl-hbr3-no-imei-test`](https://github.com/BrunoBBS/WhateverXe/tree/tgl-hbr3-no-imei-test). If you update WhateverXe before the fix is merged,
+you're back to 4K60 until you reapply the patch.
 
 To check the link rate, run `ioreg -l -d1 -w0 | grep TGLTrainingPort5Last`. Byte `0x1e` in the request is HBR3,
 `0x14` is HBR2.
@@ -155,7 +160,27 @@ The override matches this panel only (vendor `0xDAE`, product `0x140A`). For ano
 - **`SSDT-dGPU-Off.aml`:** calls Lenovo's own `\_SB.PC00.RP09.PEGP._OFF` at boot, under macOS only. Left on, the MX450
   wastes power and blocks deep package C-states. Idle package power went from about 4 W to about 1.3 W.
 - **`SSDT-WAK.aml` + ACPI patch `_WAK → ZWAK`:** the firmware's `_WAK` powers the dGPU back on after sleep. The new
-  `_WAK` runs the original, then calls `PEGP._OFF` again. The patch and the SSDT must always be enabled together.
+  `_WAK` runs the original, then calls `PEGP._OFF` again, and `\SDOF` (below) if it exists. The patch and the SSDT must
+  always be enabled together.
+- **`SSDT-SDCard-Off.aml`:** macOS has no driver for the Genesys GL9750 SD reader (`\_SB.PC00.RP08.PXSX`), so it would
+  sit powered and unmanaged. Its root port has no ACPI power control, so the SSDT sets **Link Disable** on RP08 under
+  macOS only, before macOS scans PCI. Windows and Linux never run it, and any reboot resets the bit, so the slot still
+  works there. Together with a static wallpaper (the dynamic ones keep a video decoder busy), idle package power went
+  from about 2 W to about 1.2 W.
+- **`SSDT-ECRW.aml`:** EC read/write helpers (`RE1B`/`RECB`/`WE1B`/`WECB`, from YogaSMC's sample, path
+  `\_SB.PC00.LPCB.EC`). With them YogaSMC reports fan RPM and can set the fan level.
+- **Fan curve ([`extras/t14fan/`](../extras/t14fan/)):** Lenovo's EC runs the fan at about 3100 rpm even at 40 °C.
+  `t14fan` is a small thinkfan-style daemon: it reads the CPU temperature from the SMC and sets the fan level through
+  YogaSMC (EC register 0x2F) from the curve in `t14fan.conf`. It hands the fan back to Lenovo's auto curve on exit, before
+  sleep, if the temperature can't be read, and at 90 °C or more. Install:
+  ```bash
+  clang -O2 -Wall -o t14fan extras/t14fan/t14fan.c -framework IOKit -framework CoreFoundation
+  sudo install -m 755 t14fan /usr/local/bin/ && sudo install -m 644 extras/t14fan/t14fan.conf /usr/local/etc/
+  sudo cp extras/t14fan/local.t14fan.plist /Library/LaunchDaemons/
+  sudo launchctl bootstrap system /Library/LaunchDaemons/local.t14fan.plist
+  ```
+  `t14fan status` prints the temperature and fan speed. Stop with `sudo launchctl bootout system/local.t14fan` (the fan
+  goes back to auto).
 - **`NVMeFix`:** NVMe power management.
 - **`ECEnabler`:** lets the battery kext read the ThinkPad EC's 16-bit fields.
 - **`YogaSMC`:** ThinkPad embedded-controller features (hotkeys, LEDs, sensors).
@@ -187,7 +212,7 @@ Hibernation works, including **sleep → hibernate after 1 hour**. Getting it to
 | `UEFI > ReservedMemory`: `0x8B000`, 4096 bytes, Type **Reserved** | The firmware's S4 wake code uses this page. Type `RuntimeCode` hangs normal boot on this T14. |
 | `Booter > Quirks > DiscardHibernateMap = true` | OpenCore drops the memory-map handoff on wake. |
 | **`Booter > Patch`**: boot.efi `4183bea800000000746e` → `4183bea8000000006690` (Identifier `Apple`) | See below. |
-| boot-arg `hbfx-ahbm=1` | Enables sleep → hibernate (see the "1 hour" part below). |
+| boot-arg `hbfx-ahbm=5` | Sleep → hibernate, on battery only (see the "1 hour" part below). |
 
 **The boot.efi patch (the key fix).** On wake, boot.efi computes where the EFI system table sits inside the runtime area.
 If that offset is **0**, it gives up (`H:FAIL`, error `0x72`) and loops forever: a frozen screen with green and purple
@@ -204,8 +229,10 @@ sudo pmset -a hibernatemode 3 standby 1 standbydelaylow 3600 standbydelayhigh 36
 ```
 - `hibernatemode 3`: normal S3 sleep, with the image written at sleep entry as a safety copy.
 - **Sleep → hibernate after 1 h:** the platform's sleep policy silently drops standby on this machine.
-  HibernationFixup's `hbfx-ahbm=1` (enable auto-hibernation) takes over.
-  It sets an RTC wake at `standbydelay`, and on that wake it goes to hibernation.
+  HibernationFixup's auto-hibernation takes over: `hbfx-ahbm=5` = 1 (enable) + 4 (only when the charger is
+  disconnected). It sets an RTC wake at `standbydelay`, and on that wake it goes to hibernation if the laptop is on
+  battery. On the charger it stays in S3 and checks again an hour later, so "sleep on AC, then unplug" still
+  hibernates within about an hour. Use `hbfx-ahbm=1` to hibernate on the charger too.
   - **Don't add flag 128** (`DisableStimulusDarkWakeActivityTickle`). It stops keyboard and trackpad input from turning a
     dark wake into a full wake. Idle sleep starts with a dark wake (display forced off) that can linger, so with 128 the
     laptop could stay awake with the screen off and ignore every key until power was connected.
@@ -218,10 +245,11 @@ Side effects:
 ## 10. Audio and microphones
 - **Speakers and headphones:** AppleALC, `layout-id = 97` on `Pci(0x1F,0x3)` (ALC257).
 - **Internal microphone:** the two digital mics are wired to the Intel Smart Sound DSP, not to the Realtek codec, so
-  AppleHDA alone can't use them. [IntelSSTDMIC](https://github.com/qqaoshi888/IntelSSTDMIC) 1.0.4 boots Intel's
+  AppleHDA alone can't use them. [IntelSSTDMIC](https://github.com/qqaoshi888/IntelSSTDMIC) 1.0.6 boots Intel's
   signed SOF firmware on the DSP and feeds the mic samples into AppleHDA's "Internal Microphone".
   - Load it right after Lilu; boot-arg `-sstdmiclayout=1` (layout 1 = ThinkPad X13 Gen 2, same 2-mic setup).
-  - Choose "Internal Microphone" in System Settings → Sound → Input.
+  - Choose "Internal Microphone" in System Settings → Sound → Input. Since 1.0.6 the input volume slider works and the
+    mic comes back after sleep and hibernation.
   - Known issue: after an unclean restart the mic can stay silent until the next normal boot.
   - Kill switch: `-sstdmicoff`.
 - **Headset mic** (combo jack): works, but macOS lists it as **Line In** ("Built-in Line Input"), because every ALC257
@@ -231,11 +259,28 @@ Side effects:
   later.
 
 ## 11. Wi-Fi and Bluetooth
-- **Wi-Fi:** [ForbiddenItlwm](https://github.com/retropineaple/ForbiddenItlwm) 0.7.0-beta.2, a fork of AirportItlwm
-  with **native** Wi-Fi on Sequoia (the normal Wi-Fi menu, no HeliPort). The kext in the EFI was built from source
-  (`python3 tools/build.py --target sequoia`). `MinKernel 24.2.0`, `MaxKernel 24.99.99`.
+- **Wi-Fi:** [ForbiddenItlwm](https://github.com/retropineaple/ForbiddenItlwm) 0.7.0-beta.3, a fork of AirportItlwm
+  with **native** Wi-Fi on Sequoia (the normal Wi-Fi menu, no HeliPort). The kext in the EFI was built from my branch
+  [`itlwm-power-save`](https://github.com/BrunoBBS/ForbiddenItlwm/tree/itlwm-power-save) (`python3 tools/build.py --target sequoia`). `MinKernel 24.2.0`,
+  `MaxKernel 24.99.99`.
   - `itlwm.kext` and `AirportItlwm_Sonoma.kext` entries are left disabled in the config, for other macOS versions.
-  - AirDrop/Handoff need `BTLEAdvFixup.kext` + `-btleadv`; this is **not set up**.
+- **Wi-Fi power save, boot-arg `-itlwmps`** (my patch). Stock ForbiddenItlwm never lets the card doze; on this laptop
+  Wi-Fi cost about 0.8 W at idle. With `-itlwmps` the card dozes between beacons with 100 ms RX/TX timeouts, like Linux
+  iwlwifi's default. Getting it to work needed:
+  - power save only after the first beacon, with DTIM and beacon timing taken from beacons only (probe responses have
+    no TIM and set the DTIM period to 0);
+  - the **bare association ID** for the firmware. net80211 stores `aid | 0xC000`, and the firmware looks up its bit in
+    the beacon's TIM with that number, so a dozing card never saw that the router held frames for it (incoming ping
+    took 3.5 s). Now about 55 ms;
+  - the last **beacon's** arrival time for the firmware's DTIM schedule, not the last frame's.
+  - Check: `ioreg -l -w0 | grep ItlwmPowerSave`. Live switch for A/B tests: `sudo sysctl -w debug.itlwm_ps=0` / `=1`.
+    Counters: `sysctl debug.itlwm_stats`.
+- **AirDrop off, boot-arg `-itlawdloff`.** Since 0.7.0-alpha.2 ForbiddenItlwm runs an AirDrop (AWDL) listener by default:
+  a second firmware context, promiscuous, on channel 149. It keeps the radio hopping and passes ~85 frames/s meant for
+  other devices, so the card can't doze (`ifconfig awdl0 down` doesn't stop it). `-itlawdloff` removes it.
+  - Result, idle on battery with the screen off: 2.92 W with power save, 3.40 W without, 2.79 W with Wi-Fi off; 3.85 W
+    before both boot-args.
+  - To try AirDrop/Handoff instead, remove `-itlawdloff` (and add `BTLEAdvFixup.kext` + `-btleadv`, not set up here).
 - **Bluetooth:** `IntelBluetoothFirmware` + `BlueToolFixup`. Works on Sequoia: discovery, pairing, and A2DP audio with
   AAC and absolute volume.
   - `IntelBTPatcher` 2.5.0 is limited to Sonoma and older (`MaxKernel 23.99.99`), because that release panics on
@@ -258,6 +303,13 @@ Side effects:
   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.capslock-nodelay.plist
   ```
   It runs `hidutil property --set '{"CapsLockDelayOverride":0}'` at login.
+- **Keyboard backlight on input ([`extras/t14kbl/`](../extras/t14kbl/)):** YogaSMC's own backlight timeout only sees
+  PS/2 key presses, not the trackpad. `t14kbl` reads macOS's HID idle time (any keyboard, trackpad or mouse input),
+  turns the backlight on at level 2 on input and off after 10 s idle or with the lid closed, through YogaSMC's
+  `BacklightLevel`. Fn+Space still works. Install like t14fan (section 7): build with
+  `clang -O2 -Wall -o t14kbl extras/t14kbl/t14kbl.c -framework IOKit -framework CoreFoundation`, copy it to
+  `/usr/local/bin/`, then `local.t14kbl.plist` to `/Library/LaunchDaemons/` and `launchctl bootstrap` it.
+  Change `-l` (level 1–2) and `-t` (seconds) in the plist.
 
 ## 13. Trackpad and TrackPoint
 - Kext order: VoodooPS2Controller (+ Keyboard, Mouse, Trackpad plugins) → VoodooRMI → its own VoodooInput →
@@ -295,7 +347,8 @@ no map.
 - **Kernel quirks:** `DisableIoMapper` (VT-d can stay on), `PowerTimeoutKernelPanic`, `DisableLinkeditJettison`,
   `PanicNoKextDump`. `XhciPortLimit` off (use the USB map).
 - **Security:** `SecureBootModel = Disabled`, `Vault = Optional`, `ScanPolicy = 0`.
-- **Picker:** OpenCanopy (graphical), `HideAuxiliary` (press Space to show Reset NVRAM and Toggle SIP).
+- **Picker:** OpenCanopy (graphical), `HideAuxiliary` (press Space to show Reset NVRAM and Toggle SIP), `Timeout 1`
+  (any key press stops the countdown).
 - **Logging:** OpenCore **RELEASE** binaries and `Misc > Debug > Target = 0`. The DEBUG build prints early text over
   the Lenovo logo that can't be turned off, and with file logging each boot writes a 256 KB log to the EFI partition.
   The internal EFI partition is only 100 MB, shared with Windows.
@@ -326,4 +379,6 @@ no map.
 | "CMOS checksum bad" | Check `RTCMemoryFixup` + `rtcfx_exclude=80-AB`; re-check BIOS settings |
 | Hibernation resume freezes with green/purple noise | Check the boot.efi patch still applies after a macOS update |
 | No internal mic after a crash | Do a normal restart (IntelSSTDMIC known issue) |
+| Wi-Fi slow to respond from outside (high incoming ping) | Boot once without `-itlwmps`; check `ItlwmPowerSave` shows `dtim=` > 0 |
+| Fan stuck at one speed | `sudo launchctl bootout system/local.t14fan` (fan goes back to auto); check `SSDT-ECRW` |
 | Screen freezes, `gpuRestart` reports in DiagnosticReports | WhateverXe GPU hang (section 4) |
